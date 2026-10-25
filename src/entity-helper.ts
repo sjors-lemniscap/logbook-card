@@ -5,7 +5,7 @@ import { formatAttributeValue, formatEntityAttributeValue } from './formatter';
 import { addSlashes } from './helpers';
 import { EntityHistoryConfig } from './history';
 
-const findMatchingState = (states: StateMapRegexp[], entity: HassEntity): StateMapRegexp | undefined => {
+export const findMatchingState = (states: StateMapRegexp[], entity: HassEntity): StateMapRegexp | undefined => {
   return states.find(
     s =>
       s.value?.test(entity.state) &&
@@ -44,6 +44,27 @@ export const mapIcon = (item: HassEntity, states: StateMapRegexp[]): IconState |
   const iconSvg = s !== undefined && s.icon ? s.icon : stateIcon(item);
 
   return { icon: iconSvg, color: s?.icon_color || undefined };
+};
+
+/**
+ * Attributes to display for an entry, honouring the `hide_attributes` setting of
+ * the matching state_map rule.
+ */
+export const visibleAttributeConfigs = (
+  attributes: AttributeConfig[] | undefined,
+  rule: StateMapRegexp | undefined,
+): AttributeConfig[] => {
+  if (!attributes) {
+    return [];
+  }
+  const hide = rule?.hide_attributes;
+  if (hide === true) {
+    return [];
+  }
+  if (Array.isArray(hide)) {
+    return attributes.filter(a => !hide.includes(a.value) && !(a.label !== undefined && hide.includes(a.label)));
+  }
+  return attributes;
 };
 
 export const extractAttributes = (

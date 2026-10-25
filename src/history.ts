@@ -5,6 +5,8 @@ import {
   deduplicateEntries,
   extractAttributes,
   filterEntry,
+  findMatchingState,
+  visibleAttributeConfigs,
   filterIfDurationIsLessThanMinimal,
   mapIcon,
   mapState,
@@ -30,16 +32,24 @@ export const toHistory = (
   config: EntityHistoryConfig,
 ): History[] => {
   const history = entityHistory //empty if no history
-    .map(h => ({
-      type: 'history',
-      stateObj: h,
-      entity_name: config.entity_name || h.attributes.friendly_name || config.entity,
-      state: h.state,
-      label: mapState(hass, h, config.state_map || []),
-      start: new Date(h.last_changed),
-      attributes: extractAttributes(h, config, hass),
-      icon: mapIcon(h, config.state_map || []),
-    }))
+    .map(h => {
+      const stateMap = config.state_map || [];
+      const rule = findMatchingState(stateMap, h);
+      return {
+        type: 'history',
+        stateObj: h,
+        entity_name: config.entity_name || h.attributes.friendly_name || config.entity,
+        state: h.state,
+        label: mapState(hass, h, stateMap),
+        start: new Date(h.last_changed),
+        attributes: extractAttributes(
+          h,
+          { ...config, attributes: visibleAttributeConfigs(config.attributes, rule) },
+          hass,
+        ),
+        icon: mapIcon(h, stateMap),
+      };
+    })
     .map((x, i, arr) => {
       if (i < arr.length - 1) {
         return {

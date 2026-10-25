@@ -17,11 +17,7 @@ const hass = ({
 const context: Context = { id: 'guid', parent_id: null, user_id: null };
 
 let counter = 0;
-const nukiEntry = (
-  state: string,
-  attributes: Record<string, string>,
-  minutesAgo: number,
-): HassEntity => {
+const nukiEntry = (state: string, attributes: Record<string, string>, minutesAgo: number): HassEntity => {
   counter++;
   const when = new Date(Date.UTC(2024, 0, 1, 12, 0, 0) - minutesAgo * 60000).toISOString();
   return {
@@ -167,7 +163,11 @@ describe('deduplicate', () => {
     const history = toHistory(
       [
         nukiEntry('1', { action: 'Unlock', trigger: 'code', completionStatus: 'success', authorizationName: 'A' }, 30),
-        nukiEntry('2', { action: 'Unlock', trigger: 'code', completionStatus: 'invalidCode', authorizationName: 'A' }, 20),
+        nukiEntry(
+          '2',
+          { action: 'Unlock', trigger: 'code', completionStatus: 'invalidCode', authorizationName: 'A' },
+          20,
+        ),
       ],
       hass,
       buildConfig({ deduplicate: true }),
@@ -220,5 +220,67 @@ describe('stateColorCss', () => {
     expect(css).toContain('--state-device_tracker-not_home-color');
     expect(css).toContain('--state-inactive-color');
     expect(css).not.toContain('--state-active-color');
+  });
+});
+
+describe('state_map hide_attributes', () => {
+  const entries = [
+    nukiEntry(
+      '1',
+      {
+        action: 'ElectricStrikeActuation',
+        trigger: 'button',
+        completionStatus: 'success',
+        authorizationName: 'NukiHub',
+      },
+      30,
+    ),
+    nukiEntry('2', { action: 'Unlock', trigger: 'code', completionStatus: 'invalidCode', authorizationName: 'x' }, 20),
+    nukiEntry('3', { action: 'Unlock', trigger: 'code', completionStatus: 'success', authorizationName: 'Alice' }, 10),
+  ];
+  const stateMap = (hide: boolean | string[]): StateMap[] => [
+    { ...keypadStateMap[1], hide_attributes: hide },
+    { ...keypadStateMap[2], hide_attributes: hide },
+    ...keypadStateMap.filter((_, i) => i !== 1 && i !== 2),
+  ];
+
+  test('true hides all attributes for matching entries only', () => {
+    const history = toHistory(entries, hass, buildConfig({ state_map: toStateMapRegex(stateMap(true)) }));
+    expect(history.map(h => h.attributes.length)).toEqual([0, 0, 1]);
+    expect(history[2].attributes[0].value).toBe('Alice');
+  });
+
+  test('a list hides only the named attributes (by value or label)', () => {
+    const history = toHistory(
+      entries,
+      hass,
+      buildConfig({
+        state_map: toStateMapRegex(stateMap(['authorizationName'])),
+        attributes: [
+          { value: 'authorizationName', label: 'Entry code name' },
+          { value: 'trigger', label: 'Trigger' },
+        ],
+      }),
+    );
+    expect(history[0].attributes.map(a => a.name)).toEqual(['Trigger']);
+    expect(history[2].attributes.map(a => a.name)).toEqual(['Entry code name', 'Trigger']);
+    const byLabel = toHistory(
+      entries,
+      hass,
+      buildConfig({ state_map: toStateMapRegex(stateMap(['Entry code name'])) }),
+    );
+    expect(byLabel[0].attributes).toHaveLength(0);
+  });
+
+  test('hidden attributes do not affect deduplication of the visible ones', () => {
+    const history = toHistory(
+      [
+        nukiEntry('1', { action: 'ElectricStrikeActuation', completionStatus: 'success', authorizationName: 'a' }, 30),
+        nukiEntry('2', { action: 'ElectricStrikeActuation', completionStatus: 'success', authorizationName: 'b' }, 29),
+      ],
+      hass,
+      buildConfig({ state_map: toStateMapRegex(stateMap(true)), deduplicate: true }),
+    );
+    expect(history).toHaveLength(1);
   });
 });
