@@ -418,6 +418,8 @@ Here is the list of style you can override:
 
 | Class                  | Target                             |
 |------------------------|------------------------------------|
+| .scroll-area           | wrapper around all entries         |
+| .card-content-scroll   | scroll area when `scroll` is true  |
 | .item                  | container for an entry             |
 | .history               | if entry is entity history         |
 | .custom-log            | if entry is custom log             |
@@ -469,6 +471,8 @@ type: custom:logbook-card
 entity: light.living_room
 card_mod:
   style: |
+    ha-card,
+    ha-card .card-content,
     ha-card .card-content-scroll {
       height: 100%;
       max-height: 100%;

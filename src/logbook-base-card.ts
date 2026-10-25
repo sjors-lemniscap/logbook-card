@@ -419,11 +419,29 @@ export abstract class LogbookBaseCard extends LitElement {
       .copy {
         user-select: text;
       }
+      .card-content {
+        box-sizing: border-box;
+      }
       .card-content-scroll {
         max-height: 345px;
         overflow-y: auto;
         scrollbar-width: thin;
         scrollbar-gutter: stable;
+        /* keep the scrollbar off the entries */
+        padding-inline-end: 4px;
+      }
+      /* the card padding already provides the outer spacing */
+      .scroll-area .item:first-child {
+        padding-top: 0;
+      }
+      .scroll-area .item:last-child {
+        padding-bottom: 0;
+      }
+      .scroll-area > .date-separator:first-child {
+        padding-top: 0;
+      }
+      .scroll-area > .no-event:only-child {
+        padding: 0;
       }
       .no-event {
         margin: 0;

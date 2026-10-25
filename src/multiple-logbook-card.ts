@@ -185,7 +185,7 @@ export class MultipleLogbookCard extends LogbookBaseCard {
       return html``;
     }
 
-    const contentCardClass = this.config.scroll ? 'card-content-scroll' : '';
+    const scrollClass = this.config.scroll ? 'card-content-scroll' : '';
 
     return html`
       <ha-card tabindex="0">
@@ -196,8 +196,10 @@ export class MultipleLogbookCard extends LogbookBaseCard {
               </h1>
             `
           : ''}
-        <div class="card-content ${contentCardClass} grid">
-          ${this.renderHistory(this.history, this.config)}
+        <div class="card-content grid">
+          <div class="scroll-area ${scrollClass}">
+            ${this.renderHistory(this.history, this.config)}
+          </div>
         </div>
       </ha-card>
     `;
