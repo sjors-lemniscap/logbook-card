@@ -10,7 +10,9 @@
     "invalid_minimal_duration": "minimal_duration must be a positive integer",
     "invalid_duration_units": "duration.units must be an array",
     "invalid_duration_largest": "duration.largest must be an integer or `full`",
-    "collapse_greater_than_max_items": "collapse must be lower than max-items"
+    "collapse_greater_than_max_items": "collapse must be lower than max-items",
+    "invalid_deduplicate": "deduplicate must be a boolean",
+    "invalid_significant_changes_only": "significant_changes_only must be a boolean"
   },
   "logbook_card": {
     "default_title": "{entity} History",
@@ -21,7 +23,7 @@
     "invalid_attributes": "attributes must be an array"
   },
   "multiple_logbook_card": {
-    "missing_entities" : "Please define at least one entity in entities"
+    "missing_entities": "Please define at least one entity in entities"
   },
   "editor": {
     "required_option_name": "General",
@@ -45,6 +47,7 @@
     "display_icon_label": "Display icon",
     "display_separator_label": "Display separator",
     "display_custom_logs_label": "Display custom logs",
-    "note": "Note: Setting hidden_state, duration_labels, attributes, separator_style, state_map, custom are available exclusively using Code Editor."
+    "note": "Note: Setting hidden_state, duration_labels, attributes, separator_style, state_map, custom are available exclusively using Code Editor.",
+    "deduplicate_label": "Deduplicate: show consecutive identical entries only once"
   }
 }

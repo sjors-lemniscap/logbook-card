@@ -8,14 +8,14 @@ import { LovelaceCardEditor, hasAction } from 'custom-card-helpers';
 import './editor';
 import './logbook-date';
 import './logbook-duration';
-import { LogbookCardConfig, ExtendedHomeAssistant, HistoryOrCustomLogEvent } from './types';
+import { LogbookCardConfig, ExtendedHomeAssistant, HistoryOrCustomLogEvent, LogbookCardConfigBase } from './types';
 import { DEFAULT_SHOW, DEFAULT_SEPARATOR_STYLE, DEFAULT_DURATION } from './const';
 import { localize } from './localize/localize';
 import { actionHandler } from './action-handler-directive';
 import { EntityCustomLogConfig, getCustomLogsPromise } from './custom-logs';
 import { EntityHistoryConfig, getHistory } from './history';
 import { toCustomLogMapRegex, toHiddenRegex, toStateMapRegex } from './config-helpers';
-import { LogbookBaseCard } from './logbook-base-card';
+import { LogbookBaseCard, hasTitle } from './logbook-base-card';
 import { checkBaseConfig } from './config-validator';
 import { addCustomCard } from './ha/custom-card';
 import { calculateStartDate, dayToHours } from './date-helpers';
@@ -100,6 +100,8 @@ export class LogbookCard extends LogbookBaseCard {
       show_history: true,
       custom_log_map: [],
       allow_copy: false,
+      deduplicate: false,
+      significant_changes_only: true,
       ...config,
       hours_to_show: config.hours_to_show
         ? config.hours_to_show
@@ -168,6 +170,8 @@ export class LogbookCard extends LogbookBaseCard {
             date_format: this.config.date_format,
             minimal_duration: this.config.minimal_duration,
             show_history: this.config.show_history || false,
+            deduplicate: this.config.deduplicate,
+            significant_changes_only: this.config.significant_changes_only,
           };
           const historyPromise = getHistory(this.hass, entityConfig, startDate);
 
@@ -213,6 +217,14 @@ export class LogbookCard extends LogbookBaseCard {
     }
   }
 
+  protected getBaseConfig(): LogbookCardConfigBase | undefined {
+    return this.config;
+  }
+
+  protected getItems(): HistoryOrCustomLogEvent[] {
+    return this.history;
+  }
+
   protected shouldUpdate(changedProps: PropertyValues): boolean {
     if (changedProps.has('history')) {
       return true;
@@ -231,19 +243,23 @@ export class LogbookCard extends LogbookBaseCard {
 
     return html`
       <ha-card class=${classMap(cardClass)} tabindex="0">
-        <h1
-          aria-label=${`${this.config.title}`}
-          class="card-header"
-          .entity=${`${this.config.entity}`}
-          @action=${this._handleAction}
-          .actionHandler=${actionHandler({
-            hasHold: hasAction(this.config.hold_action),
-            hasDoubleClick: hasAction(this.config.double_tap_action),
-          })}
-        >
-          ${this.config.title}
-        </h1>
-        <div class="card-content ${contentCardClass} grid" style="[[contentStyle]]">
+        ${hasTitle(this.config.title)
+          ? html`
+              <h1
+                aria-label=${this.config.title}
+                class="card-header"
+                .entity=${`${this.config.entity}`}
+                @action=${this._handleAction}
+                .actionHandler=${actionHandler({
+                  hasHold: hasAction(this.config.hold_action),
+                  hasDoubleClick: hasAction(this.config.double_tap_action),
+                })}
+              >
+                ${this.config.title}
+              </h1>
+            `
+          : ''}
+        <div class="card-content ${contentCardClass} grid">
           ${this.renderHistory(this.history, this.config)}
         </div>
       </ha-card>

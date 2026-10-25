@@ -18,11 +18,19 @@ const translationExistsForLanguage = (section: string, key: string, language: st
   return languages[language][section] && languages[language][section][key];
 };
 
+const getSelectedLanguage = (): string | null => {
+  try {
+    return typeof localStorage !== 'undefined' && localStorage ? localStorage.getItem('selectedLanguage') : null;
+  } catch {
+    return null;
+  }
+};
+
 export function localize(string: string, search = '', replace = ''): string {
   const section = string.split('.')[0];
   const key = string.split('.')[1];
 
-  let language = (localStorage.getItem('selectedLanguage') || 'en').replace(/['"]+/g, '').replace('-', '_');
+  let language = (getSelectedLanguage() || 'en').replace(/['"]+/g, '').replace('-', '_');
   if (!isLanguageSupported(language) || !translationExistsForLanguage(section, key, language)) {
     language = fallbackLanguage;
   }

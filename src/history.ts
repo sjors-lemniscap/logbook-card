@@ -2,6 +2,7 @@ import { HassEntity } from 'home-assistant-js-websocket/dist/types';
 import { History, ExtendedHomeAssistant, AttributeConfig, HiddenRegExp, StateMapRegexp } from './types';
 
 import {
+  deduplicateEntries,
   extractAttributes,
   filterEntry,
   filterIfDurationIsLessThanMinimal,
@@ -19,6 +20,8 @@ export interface EntityHistoryConfig {
   minimal_duration?: number;
   state_map?: StateMapRegexp[];
   show_history: boolean;
+  deduplicate?: boolean;
+  significant_changes_only?: boolean;
 }
 
 export const toHistory = (
@@ -26,39 +29,39 @@ export const toHistory = (
   hass: ExtendedHomeAssistant,
   config: EntityHistoryConfig,
 ): History[] => {
-  return (
-    entityHistory //empty if no history
-      .map(h => ({
-        type: 'history',
-        stateObj: h,
-        entity_name: config.entity_name || h.attributes.friendly_name || config.entity,
-        state: h.state,
-        label: mapState(hass, h, config.state_map || []),
-        start: new Date(h.last_changed),
-        attributes: extractAttributes(h, config, hass),
-        icon: mapIcon(h, config.state_map || []),
-      }))
-      .map((x, i, arr) => {
-        if (i < arr.length - 1) {
-          return {
-            ...x,
-            end: arr[i + 1].start,
-          };
-        }
-        return { ...x, end: new Date() };
-      })
-      .map(
-        x =>
-          ({
-            ...x,
-            duration: x.end.valueOf() - x.start.valueOf(),
-          } as History),
-      )
-      .filter(entry => filterIfDurationIsLessThanMinimal(config, entry))
-      //squash same state or unknown with previous state
-      .reduce(squashSameState, [])
-      .filter(entry => filterEntry(config, entry))
-  );
+  const history = entityHistory //empty if no history
+    .map(h => ({
+      type: 'history',
+      stateObj: h,
+      entity_name: config.entity_name || h.attributes.friendly_name || config.entity,
+      state: h.state,
+      label: mapState(hass, h, config.state_map || []),
+      start: new Date(h.last_changed),
+      attributes: extractAttributes(h, config, hass),
+      icon: mapIcon(h, config.state_map || []),
+    }))
+    .map((x, i, arr) => {
+      if (i < arr.length - 1) {
+        return {
+          ...x,
+          end: arr[i + 1].start,
+        };
+      }
+      return { ...x, end: new Date() };
+    })
+    .map(
+      x =>
+        ({
+          ...x,
+          duration: x.end.valueOf() - x.start.valueOf(),
+        } as History),
+    )
+    .filter(entry => filterIfDurationIsLessThanMinimal(config, entry))
+    //squash same state or unknown with previous state
+    .reduce(squashSameState, [])
+    .filter(entry => filterEntry(config, entry));
+
+  return config.deduplicate ? history.reduce(deduplicateEntries, []) : history;
 };
 
 export const getHistory = (
@@ -76,7 +79,8 @@ export const getHistory = (
     '?filter_entity_id=' +
     config.entity +
     '&end_time=' +
-    new Date().toISOString();
+    new Date().toISOString() +
+    (config.significant_changes_only === false ? '&significant_changes_only=0' : '');
 
   return hass
     .callApi<Array<HassEntity[]>>('GET', uri)

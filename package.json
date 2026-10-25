@@ -1,6 +1,6 @@
 {
   "name": "logbook-card",
-  "version": "2.5.6",
+  "version": "2.6.0",
   "description": "Logbook card for Home Assistant UI Lovelace",
   "keywords": [
     "home-assistant",
@@ -11,9 +11,9 @@
     "custom-cards"
   ],
   "module": "logbook-card.js",
-  "repository": "git@github.com:royto/logbook-card.git",
+  "repository": "github:sjors-lemniscap/logbook-card",
   "author": "Julien Roy <royto81+github@gmail.com>",
-  "license": "MIT",
+  "license": "GPL-3.0",
   "dependencies": {
     "@material/mwc-formfield": "^0.25.3",
     "@material/mwc-ripple": "^0.25.3",
@@ -56,6 +56,7 @@
     "build": "npm run lint && npm run rollup",
     "lint": "eslint src/*.ts",
     "rollup": "rollup -c --bundleConfigAsCjs",
-    "test": "vitest"
+    "test": "vitest run",
+    "test:watch": "vitest"
   }
 }

@@ -8,6 +8,8 @@
 
 2 customs [Lovelace](https://www.home-assistant.io/lovelace/) cards for displaying history of an entity or multiple entities for [Home Assistant](https://www.home-assistant.io/).
 
+This is a fork of [royto/logbook-card](https://github.com/royto/logbook-card) (via [pantherale0/logbook-card](https://github.com/pantherale0/logbook-card)) with a refreshed look matching current Home Assistant cards, sections view support, a `deduplicate` option and documented `state_map` precedence. Element names (`logbook-card`, `multiple-logbook-card`) and all options are unchanged, so it is a drop-in replacement.
+
 ![logbook card example](images/screenshot.png)
 
 **WARNING**: Since 1.0.0, the resource type of the card is `JavaScript Module` and not `JavaScript File` anymore. In case of loading error, check if the resource type is `JavaScript module`.
@@ -33,6 +35,7 @@
     - [Separator style object](#separator-style-object)
     - [Action Options](#action-options)
 - [Custom Styling](#custom-styling)
+- [Usage in sections view](#usage-in-sections-view)
 - [Example usage](#example-usage)
   - [Hidden states](#hidden-states)
   - [Multiple entities](#multiple-entities)
@@ -44,12 +47,16 @@
   - [Custom icons](#custom-icons)
   - [Example with collapsed view](#example-with-collapsed-view)
   - [Custom log](#custom-log)
+  - [Custom Events](#custom-events)
+  - [Authorization log with attribute based rules](#authorization-log-with-attribute-based-rules)
 
 ## Installation
 
 ### HACS
 
-This card is available in [HACS](https://hacs.xyz/) (Home Assistant Community Store).
+The upstream card is available in [HACS](https://hacs.xyz/) (Home Assistant Community Store).
+
+To install this fork, add `https://github.com/sjors-lemniscap/logbook-card` as a custom repository in HACS (type **Dashboard**) and install **Logbook Card** from it.
 
 ### Manual
 
@@ -97,6 +104,8 @@ resources:
 | minimal_duration  | number (in seconds)                                       | optional     | v1.11.0 |            |                          | Filter entry if duration is less than `minimal_duration` (entry will be squash if previous and next entry has same state)                    |
 | group_by_day      | boolean                                                   | optional     | v2.0.0  |            | false                    | Group entries by day using a day separator                                                                                                   |
 | custom            | [custom event object](#custom-event-object)               | optional     | v2.6.0  |            | {}                       | Listen to Home Assistant events and render custom messages                                                                                   |
+| deduplicate       | boolean                                                   | optional     | v2.6.0  |            | false                    | Show consecutive entries that render identically (same label, icon and attributes) only once                                                 |
+| significant_changes_only | boolean                                            | optional     | v2.6.0  |            | true                     | Set to `false` to also fetch attribute-only updates from the history API (needed when the state value does not change between events)        |
 
 #### Multiple entities Logbook Card options
 
@@ -124,6 +133,8 @@ the `custom:multiple-logbook-card` card has been introduce in v2.0.0.
 | double_tap_action | [action object](#action-options)                  | optional     | v2.0.0 |            | none                           | Action to take on double tap                                                                                                                 |
 | minimal_duration  | number (in seconds)                               | optional     | v2.0.0 |            |                                | Filter entry if duration is less than `minimal_duration` (entry will be squash if previous and next entry has same state)                    |
 | group_by_day      | boolean                                           | optional     | v2.0.0 |            | false                          | Group entries by day using a day separator                                                                                                   |
+| deduplicate       | boolean                                           | optional     | v2.6.0 |            | false                          | Show consecutive entries that render identically (same label, icon and attributes) only once                                                 |
+| significant_changes_only | boolean                                    | optional     | v2.6.0 |            | true                           | Set to `false` to also fetch attribute-only updates from the history API (needed when the state value does not change between events)        |
 
 #### Entity object
 
@@ -148,7 +159,21 @@ the `custom:multiple-logbook-card` card has been introduce in v2.0.0.
 | icon_color             | string                                                    |                    | icon color for this state.              | v1.6.0 |
 | attributes             | [attribute state map object](#attribute-state-map-object) | []                 | Attributes to match to be converted     | v2.5.0 |
 
-If you use wildcard, make sure to put the more specific states first.
+Rules are evaluated in order and **the first matching rule wins**. A rule matches when its `value` matches the state **and** every entry in `attributes` matches the corresponding attribute. Put the most specific rules first and a catch-all (`value: '*'` without `attributes`) last. Because of this, one entity entry can hold all the rules for that entity; there is no need to duplicate the entity with different `hidden_state` / `state_map` combinations.
+
+```yaml
+state_map:
+  - value: '*'
+    attributes: [{ name: completionStatus, value: invalidCode }]
+    label: Invalid code            # checked first
+  - value: '*'
+    attributes: [{ name: completionStatus, value: success }]
+    label: Opened                  # checked second
+  - value: '*'
+    label: Other event             # catch-all, checked last
+```
+
+Consecutive history entries with the same state are merged into one entry (the duration is summed), unless the `state_map` gives them a different label: entries that render differently always stay separate.
 
 #### Attribute state map object
 
@@ -251,7 +276,7 @@ All properties are optional.
 | start_date  | `true`  | `true` / `false` | Display start date                          |
 | end_date    | `true`  | `true` / `false` | Display end date                            |
 | icon        | `true`  | `true` / `false` | Display icon                                |
-| separator   | `false` | `true` / `false` | Display separator                           |
+| separator   | `false` | `true` / `false` | Display a thin divider between entries      |
 | entity_name | `true`  | `true` / `false` | Display entity name (for multiple entities) |
 
 #### Attribute object
@@ -408,7 +433,32 @@ Here is the list of style you can override:
 | .attribute             | attribute                          |
 | .expand                | expander when collapsed item       |
 | .separator             | entry separator (needs !important) |
+| .separator--inset      | separator when icons are displayed |
 | .date-separator        | date separator                     |
+| .no-event              | message shown when there is no entry |
+
+The following CSS variables can be overridden as well:
+
+| Variable                        | Default | Description                                                     |
+|---------------------------------|---------|-----------------------------------------------------------------|
+| `--logbook-icon-size`           | `40px`  | Diameter of the round icon badge                                |
+| `--logbook-icon-badge-opacity`  | `20%`   | Opacity of the tinted badge background                          |
+| `--logbook-icon-color`          | theme   | Color of the icon and badge tint (defaults to the state color)  |
+
+```yaml
+type: custom:logbook-card
+entity: light.living_room
+card_mod:
+  style: |
+    :host {
+      --logbook-icon-size: 32px;
+      --logbook-icon-badge-opacity: 12%;
+    }
+```
+
+## Usage in sections view
+
+Both cards implement `getGridOptions()` (and `getLayoutOptions()` for Home Assistant 2024.6 - 2024.10): in a sections dashboard the card takes the full width of the section by default and its height follows the content (capped by `scroll`). You can resize it like any other card from the card editor layout tab.
 
 ## Usage in panel mode
 
@@ -640,10 +690,65 @@ This example shows how to:
 - Apply filters like `default()` and `capitalize()`
 - Access nested event data with `trigger.payload_json`
 
+### Authorization log with attribute based rules
+
+A sensor that reports every keypad / button event with the details in attributes (e.g. the Nuki Hub "rolling authorization log"). One entity entry holds all rules because the first matching `state_map` rule wins; `deduplicate` hides the second update the sensor publishes for each event.
+
+```yaml
+type: custom:multiple-logbook-card
+title: Keypad history
+deduplicate: true
+entities:
+  - entity: sensor.opener_u2_rolling_authorization_log
+    hidden_state:
+      - unavailable
+    state_map:
+      - value: '*'
+        attributes: [{ name: action, value: ElectricStrikeActuation }]
+        label: Opened manually through button
+        icon: mdi:button-pointer
+      - value: '*'
+        attributes: [{ name: completionStatus, value: notAuthorized }]
+        label: Not authorized keypad code
+        icon: mdi:alert-circle
+      - value: '*'
+        attributes: [{ name: completionStatus, value: invalidCode }]
+        label: Invalid keypad code
+        icon: mdi:alert-circle
+      - value: '*'
+        attributes: [{ name: completionStatus, value: invalidFingerprint }]
+        label: Invalid keypad fingerprint
+        icon: mdi:fingerprint-off
+      - value: '*'
+        attributes: [{ name: trigger, value: code }, { name: completionStatus, value: success }]
+        label: Opened with keypad code
+        icon: mdi:lock-smart
+      - value: '*'
+        attributes: [{ name: trigger, value: fingerprint }, { name: completionStatus, value: success }]
+        label: Opened with keypad fingerprint
+        icon: mdi:fingerprint
+      - value: '*'
+        label: Opened Keypad
+        icon: mdi:lock-smart
+    attributes:
+      - value: authorizationName
+        label: Entry code name
+show:
+  state: true
+  duration: false
+  start_date: true
+  end_date: false
+  icon: true
+  separator: true
+  entity_name: false
+```
+
+If events only change attributes while the sensor state stays the same, Home Assistant's history API does not return them by default. Add `significant_changes_only: false` to fetch those updates as well.
+
 <!-- Badges -->
 
 [hacs-url]: https://github.com/hacs/integration
 [hacs-badge]: https://img.shields.io/badge/hacs-default-orange.svg?style=flat-square
-[release-badge]: https://img.shields.io/github/v/release/royto/logbook-card?style=flat-square
-[downloads-badge]: https://img.shields.io/github/downloads/royto/logbook-card/total?style=flat-square
-[release-url]: https://github.com/royto/logbook-card/releases
+[release-badge]: https://img.shields.io/github/v/release/sjors-lemniscap/logbook-card?style=flat-square
+[downloads-badge]: https://img.shields.io/github/downloads/sjors-lemniscap/logbook-card/total?style=flat-square
+[release-url]: https://github.com/sjors-lemniscap/logbook-card/releases

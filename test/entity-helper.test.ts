@@ -1,0 +1,224 @@
+import { describe, expect, test } from 'vitest';
+import { Context } from 'home-assistant-js-websocket';
+import { HassEntity } from 'home-assistant-js-websocket/dist/types';
+import { toHistory, EntityHistoryConfig } from '../src/history';
+import { toHiddenRegex, toStateMapRegex } from '../src/config-helpers';
+import { ExtendedHomeAssistant, StateMap } from '../src/types';
+import { stateColorCss } from '../src/entity-helper';
+
+const hass = ({
+  locale: { language: 'en' },
+  localize: (key: string) => key,
+  formatEntityState: (entity: HassEntity) => entity.state,
+  formatEntityAttributeValue: (entity: HassEntity, attribute: string) => entity.attributes[attribute],
+  formatEntityAttributeName: (_e: HassEntity, attribute: string) => attribute,
+} as unknown) as ExtendedHomeAssistant;
+
+const context: Context = { id: 'guid', parent_id: null, user_id: null };
+
+let counter = 0;
+const nukiEntry = (
+  state: string,
+  attributes: Record<string, string>,
+  minutesAgo: number,
+): HassEntity => {
+  counter++;
+  const when = new Date(Date.UTC(2024, 0, 1, 12, 0, 0) - minutesAgo * 60000).toISOString();
+  return {
+    entity_id: 'sensor.opener_log',
+    state,
+    attributes: { friendly_name: 'Opener log', ...attributes },
+    last_changed: when,
+    last_updated: when,
+    context,
+  };
+};
+
+// The single-entity equivalent of the "three copies" keypad configuration.
+const keypadStateMap: StateMap[] = [
+  {
+    value: '*',
+    attributes: [{ name: 'completionStatus', value: 'notAuthorized' }],
+    label: 'Not authorized keypad code',
+    icon: 'mdi:alert-circle',
+  },
+  {
+    value: '*',
+    attributes: [{ name: 'action', value: 'ElectricStrikeActuation' }],
+    label: 'Opened manually through button',
+    icon: 'mdi:button-pointer',
+  },
+  {
+    value: '*',
+    attributes: [{ name: 'completionStatus', value: 'invalidCode' }],
+    label: 'Invalid keypad code',
+    icon: 'mdi:alert-circle',
+  },
+  {
+    value: '*',
+    attributes: [
+      { name: 'trigger', value: 'code' },
+      { name: 'completionStatus', value: 'success' },
+    ],
+    label: 'Opened with keypad code',
+    icon: 'mdi:lock-smart',
+  },
+  { value: '*', label: 'Opened Keypad', icon: 'mdi:lock-smart' },
+];
+
+const buildConfig = (overrides: Partial<EntityHistoryConfig> = {}): EntityHistoryConfig => ({
+  entity: 'sensor.opener_log',
+  hidden_state_regexp: toHiddenRegex(['unavailable']),
+  state_map: toStateMapRegex(keypadStateMap),
+  attributes: [{ value: 'authorizationName', label: 'Entry code name' }],
+  show_history: true,
+  ...overrides,
+});
+
+describe('state_map: first matching rule wins', () => {
+  test('uses the first rule whose state and attributes match', () => {
+    const history = toHistory(
+      [
+        nukiEntry('Alice', { action: 'Unlock', trigger: 'code', completionStatus: 'success' }, 50),
+        nukiEntry('Bob', { action: 'Unlock', trigger: 'code', completionStatus: 'notAuthorized' }, 40),
+        nukiEntry('', { action: 'ElectricStrikeActuation', trigger: 'button', completionStatus: 'success' }, 30),
+        nukiEntry('Carol', { action: 'Unlock', trigger: 'code', completionStatus: 'invalidCode' }, 20),
+        nukiEntry('Dave', { action: 'Unlock', trigger: 'fingerprint', completionStatus: 'success' }, 10),
+      ],
+      hass,
+      buildConfig(),
+    );
+    expect(history.map(h => h.label)).toEqual([
+      'Opened with keypad code',
+      'Not authorized keypad code',
+      'Opened manually through button',
+      'Invalid keypad code',
+      'Opened Keypad',
+    ]);
+    expect(history[2].icon?.icon).toBe('mdi:button-pointer');
+  });
+
+  test('a rule with a non matching attribute falls through to the next rule', () => {
+    const history = toHistory(
+      [nukiEntry('Alice', { action: 'Unlock', trigger: 'code', completionStatus: 'success' }, 10)],
+      hass,
+      buildConfig({
+        state_map: toStateMapRegex([
+          { value: '*', attributes: [{ name: 'completionStatus', value: 'failed' }], label: 'nope' },
+          { value: '*', label: 'fallback' },
+        ]),
+      }),
+    );
+    expect(history[0].label).toBe('fallback');
+  });
+});
+
+describe('squash keeps entries with a different label apart', () => {
+  test('same raw state but a different mapped label is not merged', () => {
+    const history = toHistory(
+      [
+        nukiEntry('Alice', { action: 'Unlock', trigger: 'code', completionStatus: 'success' }, 30),
+        nukiEntry('Alice', { action: 'ElectricStrikeActuation', trigger: 'button', completionStatus: 'success' }, 20),
+        nukiEntry('Alice', { action: 'Unlock', trigger: 'code', completionStatus: 'success' }, 10),
+      ],
+      hass,
+      buildConfig(),
+    );
+    expect(history.map(h => h.label)).toEqual([
+      'Opened with keypad code',
+      'Opened manually through button',
+      'Opened with keypad code',
+    ]);
+  });
+
+  test('same raw state and same label is still merged with summed duration', () => {
+    const history = toHistory(
+      [nukiEntry('on', {}, 30), nukiEntry('on', {}, 20), nukiEntry('off', {}, 10)],
+      hass,
+      buildConfig({ state_map: [], attributes: [] }),
+    );
+    expect(history.map(h => h.state)).toEqual(['on', 'off']);
+    expect(history[0].duration).toBe(20 * 60000);
+  });
+});
+
+describe('deduplicate', () => {
+  const twicePerEvent = [
+    nukiEntry('1', { action: 'Unlock', trigger: 'code', completionStatus: 'success', authorizationName: 'Alice' }, 40),
+    nukiEntry('2', { action: 'Unlock', trigger: 'code', completionStatus: 'success', authorizationName: 'Alice' }, 39),
+    nukiEntry('3', { action: 'Unlock', trigger: 'code', completionStatus: 'success', authorizationName: 'Bob' }, 20),
+    nukiEntry('4', { action: 'Unlock', trigger: 'code', completionStatus: 'success', authorizationName: 'Bob' }, 19),
+    nukiEntry('5', { action: 'Unlock', trigger: 'code', completionStatus: 'success', authorizationName: 'Alice' }, 5),
+  ];
+
+  test('is off by default', () => {
+    expect(toHistory(twicePerEvent, hass, buildConfig())).toHaveLength(5);
+  });
+
+  test('collapses consecutive entries that render identically', () => {
+    const history = toHistory(twicePerEvent, hass, buildConfig({ deduplicate: true }));
+    expect(history.map(h => h.attributes[0].value)).toEqual(['Alice', 'Bob', 'Alice']);
+    // merged entry spans both raw entries
+    expect(history[0].start).toEqual(new Date(twicePerEvent[0].last_changed));
+    expect(history[0].end).toEqual(new Date(twicePerEvent[2].last_changed));
+  });
+
+  test('does not collapse entries with a different label', () => {
+    const history = toHistory(
+      [
+        nukiEntry('1', { action: 'Unlock', trigger: 'code', completionStatus: 'success', authorizationName: 'A' }, 30),
+        nukiEntry('2', { action: 'Unlock', trigger: 'code', completionStatus: 'invalidCode', authorizationName: 'A' }, 20),
+      ],
+      hass,
+      buildConfig({ deduplicate: true }),
+    );
+    expect(history).toHaveLength(2);
+  });
+
+  test('applies after hidden_state filtering', () => {
+    const history = toHistory(
+      [
+        nukiEntry('1', { action: 'Unlock', trigger: 'code', completionStatus: 'success', authorizationName: 'A' }, 30),
+        nukiEntry('unavailable', {}, 25),
+        nukiEntry('2', { action: 'Unlock', trigger: 'code', completionStatus: 'success', authorizationName: 'A' }, 20),
+      ],
+      hass,
+      buildConfig({ deduplicate: true }),
+    );
+    expect(history).toHaveLength(1);
+  });
+});
+
+describe('stateColorCss', () => {
+  test('returns the override when given', () => {
+    expect(stateColorCss(nukiEntry('on', {}, 0), '#ff0000')).toBe('#ff0000');
+  });
+
+  test('falls back to the state icon color without an entity', () => {
+    expect(stateColorCss(undefined)).toBe('var(--state-icon-color)');
+  });
+
+  test('builds an active chain for active states', () => {
+    const css = stateColorCss({ ...nukiEntry('on', {}, 0), entity_id: 'light.kitchen' });
+    expect(css).toContain('--state-light-on-color');
+    expect(css).toContain('--state-light-active-color');
+    expect(css).toContain('--state-active-color');
+  });
+
+  test('keeps the neutral icon color for domains Home Assistant does not color', () => {
+    expect(stateColorCss(nukiEntry('5', {}, 0))).toBe('var(--state-icon-color)');
+  });
+
+  test('uses the unavailable color for unavailable entities', () => {
+    expect(stateColorCss({ ...nukiEntry('unavailable', {}, 0), entity_id: 'light.kitchen' })).toContain(
+      '--state-unavailable-color',
+    );
+  });
+
+  test('builds an inactive chain for inactive states and slugifies', () => {
+    const css = stateColorCss({ ...nukiEntry('Not Home', {}, 0), entity_id: 'device_tracker.phone' });
+    expect(css).toContain('--state-device_tracker-not_home-color');
+    expect(css).toContain('--state-inactive-color');
+    expect(css).not.toContain('--state-active-color');
+  });
+});

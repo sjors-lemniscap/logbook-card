@@ -11,12 +11,13 @@ import {
   HistoryOrCustomLogEvent,
   CustomLogEvent,
   MultipleLogbookCardConfig,
+  LogbookCardConfigBase,
 } from './types';
 import { DEFAULT_SHOW, DEFAULT_SEPARATOR_STYLE, DEFAULT_DURATION } from './const';
 import { EntityCustomLogConfig, getCustomLogsPromise } from './custom-logs';
 import { EntityHistoryConfig, getHistory } from './history';
 import { toStateMapRegex, toHiddenRegex, toCustomLogMapRegex } from './config-helpers';
-import { LogbookBaseCard } from './logbook-base-card';
+import { LogbookBaseCard, hasTitle } from './logbook-base-card';
 import { checkBaseConfig } from './config-validator';
 import { addCustomCard } from './ha/custom-card';
 import { localize } from './localize/localize';
@@ -63,6 +64,8 @@ export class MultipleLogbookCard extends LogbookBaseCard {
       scroll: true,
       custom_logs: false,
       show_history: true,
+      deduplicate: false,
+      significant_changes_only: true,
       ...config,
       hours_to_show: config.hours_to_show
         ? config.hours_to_show
@@ -127,6 +130,8 @@ export class MultipleLogbookCard extends LogbookBaseCard {
             date_format: this.config.date_format,
             minimal_duration: this.config.minimal_duration,
             show_history: this.config.show_history,
+            deduplicate: this.config.deduplicate,
+            significant_changes_only: this.config.significant_changes_only,
           };
           const promise = getHistory(this.hass, entityConfig, startDate);
           historyPromises.push(promise);
@@ -159,6 +164,14 @@ export class MultipleLogbookCard extends LogbookBaseCard {
     }
   }
 
+  protected getBaseConfig(): LogbookCardConfigBase | undefined {
+    return this.config;
+  }
+
+  protected getItems(): HistoryOrCustomLogEvent[] {
+    return this.history;
+  }
+
   protected shouldUpdate(changedProps: PropertyValues): boolean {
     if (changedProps.has('history')) {
       return true;
@@ -176,10 +189,14 @@ export class MultipleLogbookCard extends LogbookBaseCard {
 
     return html`
       <ha-card tabindex="0">
-        <h1 aria-label=${`${this.config.title}`} class="card-header">
-          ${this.config.title}
-        </h1>
-        <div class="card-content ${contentCardClass} grid" style="[[contentStyle]]">
+        ${hasTitle(this.config.title)
+          ? html`
+              <h1 aria-label=${this.config.title} class="card-header">
+                ${this.config.title}
+              </h1>
+            `
+          : ''}
+        <div class="card-content ${contentCardClass} grid">
           ${this.renderHistory(this.history, this.config)}
         </div>
       </ha-card>

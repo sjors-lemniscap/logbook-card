@@ -2,6 +2,11 @@
   "common": {
     "version": "Versjon",
     "invalid_configuration": "Ikke gyldig konfiguration",
-    "show_warning": "Vis advarsel"
+    "show_warning": "Vis advarsel",
+    "invalid_deduplicate": "deduplicate må være en boolsk verdi",
+    "invalid_significant_changes_only": "significant_changes_only må være en boolsk verdi"
+  },
+  "editor": {
+    "deduplicate_label": "Dedupliser: vis påfølgende identiske oppføringer bare én gang"
   }
 }

@@ -11,4 +11,4 @@ it displays:
 - custom logs created using the `logbook.log` service
 - customized label, icon, icon color and more ...
 
-![logbook card example](https://raw.githubusercontent.com/royto/logbook-card/master/images/screenshot.png)
+![logbook card example](https://raw.githubusercontent.com/sjors-lemniscap/logbook-card/master/images/screenshot.png)

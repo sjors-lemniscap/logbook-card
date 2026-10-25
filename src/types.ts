@@ -28,6 +28,8 @@ export interface LogbookCardConfigBase extends LovelaceCardConfig {
   hold_action?: ActionConfig;
   double_tap_action?: ActionConfig;
   allow_copy?: boolean;
+  deduplicate?: boolean;
+  significant_changes_only?: boolean;
   custom?: { [eventType: string]: CustomEventConfig };
 }
 

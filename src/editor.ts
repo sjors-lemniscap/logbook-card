@@ -156,6 +156,10 @@ export class LogbookCardEditor extends LitElement implements LovelaceCardEditor 
     return this._config?.custom_logs || false;
   }
 
+  get _deduplicate(): boolean {
+    return this._config?.deduplicate || false;
+  }
+
   protected render(): TemplateResult | void {
     if (!this.hass) {
       return html``;
@@ -315,6 +319,14 @@ export class LogbookCardEditor extends LitElement implements LovelaceCardEditor 
                     aria-label=${`Toggle display of custom logs ${this._custom_logs ? 'off' : 'on'}`}
                     .checked=${this._custom_logs !== false}
                     .configValue=${'custom_logs'}
+                    @change=${this._valueChanged}
+                  ></ha-switch>
+                </ha-formfield>
+                <ha-formfield .label=${localize(`editor.deduplicate_label`)}>
+                  <ha-switch
+                    aria-label=${`Toggle deduplicate ${this._deduplicate ? 'off' : 'on'}`}
+                    .checked=${this._deduplicate === true}
+                    .configValue=${'deduplicate'}
                     @change=${this._valueChanged}
                   ></ha-switch>
                 </ha-formfield>

@@ -1,5 +1,5 @@
 import { describe, expect, test, vi, beforeEach } from 'vitest';
-import { ExtendedHomeAssistant } from '../src/types';
+import { ExtendedHomeAssistant, HistoryOrCustomLogEvent, LogbookCardConfigBase } from '../src/types';
 import { LogbookBaseCard } from '../src/logbook-base-card';
 
 // Minimal concrete subclass of LogbookBaseCard for testing
@@ -7,6 +7,14 @@ class TestCard extends LogbookBaseCard {
   public updateHistoryCalls = 0;
   public updateHistory(): void {
     this.updateHistoryCalls++;
+  }
+  public testConfig: LogbookCardConfigBase | undefined;
+  public testItems: HistoryOrCustomLogEvent[] = [];
+  protected getBaseConfig(): LogbookCardConfigBase | undefined {
+    return this.testConfig;
+  }
+  protected getItems(): HistoryOrCustomLogEvent[] {
+    return this.testItems;
   }
   // Expose protected method for testing
   public callSubscribeToEntityStateChanges(entities: string[]): void {
@@ -136,5 +144,35 @@ describe('LogbookBaseCard state_changed subscription', () => {
     expect(card.updateHistoryCalls).toBe(2);
     // Only one subscribeEvents call is made
     expect(mockHass.connection.subscribeEvents).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('card sizing', () => {
+  const item = (): HistoryOrCustomLogEvent =>
+    ({ type: 'customEvent', event_type: 'x', name: 'n', message: 'm', start: new Date() } as HistoryOrCustomLogEvent);
+
+  test('getGridOptions requests full width and auto height', () => {
+    const card = new TestCard();
+    expect(card.getGridOptions()).toMatchObject({ columns: 'full', rows: 'auto' });
+    expect(card.getLayoutOptions()).toMatchObject({ grid_columns: 'full', grid_rows: 'auto' });
+  });
+
+  test('getCardSize is at least 1 and counts the header only when a title is set', () => {
+    const card = new TestCard();
+    card.testConfig = { type: 'custom:test' } as LogbookCardConfigBase;
+    expect(card.getCardSize()).toBe(1);
+    card.testConfig = { type: 'custom:test', title: 'Title' } as LogbookCardConfigBase;
+    expect(card.getCardSize()).toBe(2);
+    card.testConfig = { type: 'custom:test', title: '   ' } as LogbookCardConfigBase;
+    expect(card.getCardSize()).toBe(1);
+  });
+
+  test('getCardSize caps the estimate when scrolling', () => {
+    const card = new TestCard();
+    card.testItems = Array.from({ length: 50 }, item);
+    card.testConfig = { type: 'custom:test', scroll: true } as LogbookCardConfigBase;
+    const scrolling = card.getCardSize();
+    card.testConfig = { type: 'custom:test', scroll: false } as LogbookCardConfigBase;
+    expect(card.getCardSize()).toBeGreaterThan(scrolling);
   });
 });

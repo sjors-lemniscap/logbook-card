@@ -23,6 +23,12 @@ export const checkBaseConfig = (config: LogbookCardConfigBase): void => {
   if (config.duration?.largest && !Number.isInteger(config.duration.largest) && config.duration.largest !== 'full') {
     throw new Error(localize('common.invalid_duration_largest'));
   }
+  if (config.deduplicate !== undefined && typeof config.deduplicate !== 'boolean') {
+    throw new Error(localize('common.invalid_deduplicate'));
+  }
+  if (config.significant_changes_only !== undefined && typeof config.significant_changes_only !== 'boolean') {
+    throw new Error(localize('common.invalid_significant_changes_only'));
+  }
   if (config.minimal_duration && !Number.isInteger(config.minimal_duration) && config.minimal_duration <= 0) {
     throw new Error(localize('common.invalid_minimal_duration'));
   }

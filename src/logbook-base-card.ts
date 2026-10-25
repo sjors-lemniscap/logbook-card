@@ -14,6 +14,30 @@ import { actionHandler } from './action-handler-directive';
 import { styleMap, StyleInfo } from 'lit/directives/style-map.js';
 import { isSameDay } from './date-helpers';
 import { HassEntity, StateChangedEvent } from 'home-assistant-js-websocket/dist/types';
+import { stateColorCss } from './entity-helper';
+
+export interface LogbookGridOptions {
+  columns?: number | 'full';
+  rows?: number | 'auto';
+  min_columns?: number;
+  min_rows?: number;
+  max_columns?: number;
+  max_rows?: number;
+}
+
+export interface LogbookLayoutOptions {
+  grid_columns?: number | 'full';
+  grid_rows?: number | 'auto';
+  grid_min_columns?: number;
+  grid_min_rows?: number;
+}
+
+export const hasTitle = (title: unknown): title is string => typeof title === 'string' && title.trim() !== '';
+
+// Approximate height (in grid rows of 50px) of a non-scrolling card entry.
+const ROWS_PER_ITEM = 1.2;
+// Number of entries that fit in the scroll area (max-height 345px).
+const SCROLL_VISIBLE_ITEMS = 6;
 
 export abstract class LogbookBaseCard extends LitElement {
   @property({ attribute: false }) public hass!: ExtendedHomeAssistant;
@@ -72,10 +96,51 @@ export abstract class LogbookBaseCard extends LitElement {
 
   abstract updateHistory(): void;
 
+  /** Base configuration of the card, if set. Used for sizing. */
+  protected abstract getBaseConfig(): LogbookCardConfigBase | undefined;
+
+  /** Items currently displayed. Used for sizing. */
+  protected abstract getItems(): HistoryOrCustomLogEvent[];
+
+  /**
+   * Height hint for the masonry view, in units of ~50px.
+   */
+  public getCardSize(): number {
+    const config = this.getBaseConfig();
+    const header = hasTitle(config?.title) ? 1 : 0;
+    const count = this.getItems().length;
+    const visible = config?.scroll === false ? count : Math.min(count, SCROLL_VISIBLE_ITEMS);
+    return header + Math.max(1, Math.ceil(visible * ROWS_PER_ITEM));
+  }
+
+  /**
+   * Sizing for the sections view (Home Assistant 2024.11+): full width, auto height.
+   */
+  public getGridOptions(): LogbookGridOptions {
+    return {
+      columns: 'full',
+      rows: 'auto',
+      min_columns: 6,
+      min_rows: 2,
+    };
+  }
+
+  /**
+   * Sizing for the sections view on Home Assistant 2024.6 - 2024.10.
+   */
+  public getLayoutOptions(): LogbookLayoutOptions {
+    return {
+      grid_columns: 'full',
+      grid_rows: 'auto',
+      grid_min_columns: 2,
+      grid_min_rows: 2,
+    };
+  }
+
   renderHistory(items: HistoryOrCustomLogEvent[] | undefined, config: LogbookCardConfigBase): TemplateResult {
     if (!items || items?.length === 0) {
       return html`
-        <p>
+        <p class="no-event">
           ${config.no_event}
         </p>
       `;
@@ -88,7 +153,7 @@ export abstract class LogbookBaseCard extends LitElement {
       return html`
         ${this.renderHistoryItems(items.slice(0, config.collapse), undefined, config)}
         <input type="checkbox" class="expand" id="${elemId}" />
-        <label for="${elemId}"><div>&lsaquo;</div></label>
+        <label for="${elemId}"><ha-icon icon="mdi:chevron-down"></ha-icon></label>
         <div>
           ${this.renderHistoryItems(items.slice(config.collapse), items[config.collapse], config)}
         </div>
@@ -215,7 +280,7 @@ export abstract class LogbookBaseCard extends LitElement {
 
   protected renderCustomLogIcon(customLog: CustomLogEvent, config: LogbookCardConfigBase): TemplateResult | void {
     if (config?.show?.icon) {
-      const state = this.hass.states[customLog.entity] as HassEntity;
+      const state = this.hass.states[customLog.entity] as HassEntity | undefined;
       return this.renderIcon(state, customLog.icon, customLog.icon_color);
     }
   }
@@ -234,9 +299,17 @@ export abstract class LogbookBaseCard extends LitElement {
     }
   }
 
-  private renderIcon(state: HassEntity, icon: string | undefined, color: string | undefined): TemplateResult {
+  private renderIcon(
+    state: HassEntity | undefined,
+    icon: string | undefined,
+    color: string | undefined,
+  ): TemplateResult {
+    if (!state) {
+      return this.renderIconOnly(icon, color);
+    }
+    const badgeStyle: StyleInfo = { '--logbook-icon-color': stateColorCss(state, color) };
     return html`
-      <div class="item-icon">
+      <div class="item-icon" style=${styleMap(badgeStyle)}>
         <state-badge .hass=${this.hass} .stateObj=${state} .overrideIcon=${icon} .color=${color} .stateColor=${true}>
         </state-badge>
       </div>
@@ -244,12 +317,9 @@ export abstract class LogbookBaseCard extends LitElement {
   }
 
   private renderIconOnly(icon: string | undefined, color: string | undefined): TemplateResult {
-    const iconStyle: StyleInfo = {};
-    if (color) {
-      iconStyle.color = color;
-    }
+    const badgeStyle: StyleInfo = { '--logbook-icon-color': stateColorCss(undefined, color) };
     return html`
-      <div class="item-icon" style=${styleMap(iconStyle)}>
+      <div class="item-icon" style=${styleMap(badgeStyle)}>
         <ha-icon .icon=${icon || 'mdi:information'}></ha-icon>
       </div>
     `;
@@ -279,8 +349,9 @@ export abstract class LogbookBaseCard extends LitElement {
       'border-top': `${config?.separator_style?.width}px ${config?.separator_style?.style} ${config?.separator_style?.color}`,
     };
     if (config?.show?.separator) {
+      const inset = config?.show?.icon ? 'separator--inset' : '';
       return html`
-        <hr class="separator" style=${styleMap(style)} aria-hidden="true" />
+        <hr class="separator ${inset}" style=${styleMap(style)} aria-hidden="true" />
       `;
     }
   }
@@ -337,12 +408,16 @@ export abstract class LogbookBaseCard extends LitElement {
 
   static get styles(): CSSResultGroup {
     return css`
-      .copy {
-        user-select: text;
-        background-color: red;
+      :host {
+        --logbook-icon-size: 40px;
+        --logbook-icon-badge-opacity: 20%;
       }
       ha-card {
         overflow: clip;
+        font-family: var(--ha-font-family-body, var(--primary-font-family, inherit));
+      }
+      .copy {
+        user-select: text;
       }
       .card-content-scroll {
         max-height: 345px;
@@ -350,70 +425,137 @@ export abstract class LogbookBaseCard extends LitElement {
         scrollbar-width: thin;
         scrollbar-gutter: stable;
       }
+      .no-event {
+        margin: 0;
+        padding: 8px 0;
+        color: var(--secondary-text-color);
+        font-size: var(--ha-font-size-m, 14px);
+      }
       .item {
-        clear: both;
-        padding: 5px 0;
         display: flex;
-        line-height: var(--paper-font-body1_-_line-height);
+        align-items: flex-start;
+        gap: 12px;
+        padding: 8px 0;
+        line-height: var(--ha-line-height-normal, 1.5);
+        color: var(--primary-text-color);
       }
       .item-content {
         flex: 1;
+        min-width: 0;
+        font-size: var(--ha-font-size-m, 14px);
       }
       .item-icon {
-        flex: 0 0 4rem;
-        color: var(--paper-item-icon-color, #44739e);
+        flex: 0 0 auto;
+        width: var(--logbook-icon-size);
+        height: var(--logbook-icon-size);
+        border-radius: 50%;
         display: flex;
+        align-items: center;
         justify-content: center;
+        color: var(--logbook-icon-color, var(--state-icon-color));
+        background-color: color-mix(
+          in srgb,
+          var(--logbook-icon-color, var(--state-icon-color)) var(--logbook-icon-badge-opacity),
+          transparent
+        );
+        transition: background-color 180ms ease-in-out;
+      }
+      .item-icon ha-icon,
+      .item-icon state-badge {
+        --mdc-icon-size: 22px;
+      }
+      .item-icon state-badge {
+        width: var(--logbook-icon-size);
+        height: var(--logbook-icon-size);
+        line-height: var(--logbook-icon-size);
+        color: var(--logbook-icon-color, var(--state-icon-color));
       }
       .entity {
-        color: var(--paper-item-icon-color);
+        display: block;
+        color: var(--primary-color);
+        font-size: var(--ha-font-size-s, 12px);
+        font-weight: var(--ha-font-weight-medium, 500);
+        text-transform: uppercase;
+        letter-spacing: 0.04em;
         cursor: pointer;
-      }
-      state-badge {
-        line-height: 1.5rem;
-      }
-      state-badge[icon] {
-        height: fit-content;
       }
       .state {
         white-space: pre-wrap;
+        font-weight: var(--ha-font-weight-medium, 500);
       }
       .duration {
-        font-size: 0.85rem;
-        font-style: italic;
         float: right;
+        margin-inline-start: 8px;
+        font-size: var(--ha-font-size-s, 12px);
+        color: var(--secondary-text-color);
+        font-variant-numeric: tabular-nums;
       }
       .date,
       .attribute {
-        font-size: 0.8rem;
+        font-size: var(--ha-font-size-s, 12px);
+        line-height: var(--ha-line-height-condensed, 1.4);
         color: var(--secondary-text-color);
+      }
+      .date {
+        margin-top: 2px;
       }
       .attribute {
         display: flex;
         justify-content: space-between;
+        gap: 12px;
+        margin-top: 2px;
+      }
+      .attribute .key {
+        flex: 0 1 auto;
+      }
+      .attribute .value {
+        flex: 1 1 auto;
+        text-align: end;
+        word-break: break-word;
+      }
+      .custom-log__name,
+      .custom-event__name {
+        font-weight: var(--ha-font-weight-medium, 500);
+      }
+      .custom-log__separator,
+      .custom-event__separator {
+        color: var(--secondary-text-color);
+        margin-inline: 4px;
+      }
+      .separator {
+        margin: 0;
+        border: 0;
+        border-top: 1px solid var(--divider-color);
+        opacity: 0.7;
+      }
+      .separator--inset {
+        margin-inline-start: calc(var(--logbook-icon-size) + 12px);
       }
       .expand {
         display: none;
       }
       .expand + label {
-        display: block;
-        text-align: right;
+        display: flex;
+        justify-content: center;
+        align-items: center;
+        width: 32px;
+        height: 32px;
+        margin: 4px auto 0;
+        border-radius: 50%;
         cursor: pointer;
+        color: var(--secondary-text-color);
+        transition: background-color 180ms ease-in-out, color 180ms ease-in-out;
       }
-      .expand + label > div {
-        display: inline-block;
-        transform: rotate(-90deg);
-        font-size: 26px;
-        height: 29px;
-        width: 29px;
-        text-align: center;
+      .expand + label:hover {
+        background-color: color-mix(in srgb, var(--primary-text-color) 8%, transparent);
+        color: var(--primary-text-color);
       }
-      .expand + label > div,
-      .expand + label + div {
-        transition: 0.5s ease-in-out;
+      .expand + label > ha-icon {
+        --mdc-icon-size: 24px;
+        transition: transform 250ms ease-in-out;
       }
-      .expand:checked + label > div {
-        transform: rotate(-90deg) scaleX(-1);
+      .expand:checked + label > ha-icon {
+        transform: rotate(180deg);
       }
       .expand + label + div {
         display: none;
@@ -424,10 +566,17 @@ export abstract class LogbookBaseCard extends LitElement {
       }
       .date-separator {
         display: block;
-        border-block-end: 1px solid var(--divider-color);
-        padding: 0.5rem 1rem;
-        font-weight: bold;
-        margin-block-end: 1rem;
+        padding: 12px 0 4px;
+        font-size: var(--ha-font-size-s, 12px);
+        font-weight: var(--ha-font-weight-medium, 500);
+        letter-spacing: 0.04em;
+        text-transform: uppercase;
+        color: var(--secondary-text-color);
+      }
+      .item + .date-separator,
+      .separator + .date-separator {
+        margin-top: 4px;
+        border-top: 1px solid var(--divider-color);
       }
     `;
   }

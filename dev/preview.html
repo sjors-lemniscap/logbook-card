@@ -1,0 +1,137 @@
+<!doctype html>
+<!-- Development preview: serve the repo root (e.g. `python3 -m http.server 5173`) after `npm run rollup` and open /dev/preview.html. Home Assistant elements are stubbed. -->
+<html>
+<head>
+<meta charset="utf-8">
+<title>logbook-card preview</title>
+<style>
+  :root {
+    --primary-text-color: #212121; --secondary-text-color: #727272; --divider-color: rgba(0,0,0,.12);
+    --state-icon-color: #44739e; --state-active-color: #ffc107; --state-inactive-color: #969696;
+    --state-light-active-color: #ffc107; --primary-color: #03a9f4; --card-background-color: #fff;
+    --ha-card-border-radius: 12px; --ha-font-size-m: 14px; --ha-font-size-s: 12px; --ha-font-family-body: Roboto, sans-serif;
+    --primary-background-color: #fafafa;
+  }
+  body.dark {
+    --primary-text-color: #e1e1e1; --secondary-text-color: #9b9b9b; --divider-color: rgba(225,225,225,.12);
+    --state-icon-color: #9da0a2; --card-background-color: #1c1c1c; --primary-background-color: #111;
+  }
+  body { margin: 0; padding: 24px; background: var(--primary-background-color); font-family: Roboto, sans-serif; display: flex; gap: 24px; flex-wrap: wrap; }
+  .col { width: 420px; display: flex; flex-direction: column; gap: 16px; }
+</style>
+</head>
+<body>
+<script type="module">
+  // ---- stubs for HA elements ----
+  class HaCard extends HTMLElement {
+    connectedCallback() {
+      if (this.shadowRoot) return;
+      const r = this.attachShadow({mode:'open'});
+      r.innerHTML = `<style>
+        :host{display:block;background:var(--card-background-color);border-radius:var(--ha-card-border-radius);box-shadow:0 1px 3px rgba(0,0,0,.15);color:var(--primary-text-color)}
+        ::slotted(.card-header){font-size:24px;font-weight:400;padding:12px 16px 16px;margin:0;line-height:32px;display:block}
+        ::slotted(.card-content){padding:16px;display:block}
+        ::slotted(.card-header)+::slotted(.card-content){padding-top:0}
+      </style><slot></slot>`;
+    }
+  }
+  customElements.define('ha-card', HaCard);
+  class HaIcon extends HTMLElement {
+    static get observedAttributes(){return ['icon']}
+    set icon(v){ this.setAttribute('icon', v); }
+    get icon(){ return this.getAttribute('icon'); }
+    attributeChangedCallback(){ this.render(); }
+    connectedCallback(){ this.render(); }
+    render(){
+      if (!this.shadowRoot) this.attachShadow({mode:'open'});
+      const name = (this.getAttribute('icon')||'mdi:help').replace('mdi:','');
+      this.shadowRoot.innerHTML = `<style>:host{display:inline-flex;align-items:center;justify-content:center;width:var(--mdc-icon-size,24px);height:var(--mdc-icon-size,24px);vertical-align:middle}svg{width:100%;height:100%;fill:currentColor}</style>
+      <svg viewBox="0 0 24 24"><title>${name}</title><circle cx="12" cy="12" r="9" fill="none" stroke="currentColor" stroke-width="2"/><text x="12" y="16" text-anchor="middle" font-size="10" fill="currentColor">${name[0].toUpperCase()}</text></svg>`;
+    }
+  }
+  customElements.define('ha-icon', HaIcon);
+  class StateBadge extends HTMLElement {
+    set overrideIcon(v){ this._icon=v; this.render(); }
+    set stateObj(v){ this._state=v; this.render(); }
+    set color(v){ this._color=v; this.render(); }
+    set hass(v){}
+    set stateColor(v){}
+    connectedCallback(){ this.render(); }
+    render(){
+      if (!this.shadowRoot) this.attachShadow({mode:'open'});
+      const icon = this._icon || 'mdi:eye';
+      const isOn = this._state && !['off','closed','locked','unavailable'].includes(this._state.state);
+      const color = this._color || (isOn ? 'var(--state-active-color)' : 'var(--state-icon-color)');
+      this.shadowRoot.innerHTML = `<style>:host{display:inline-block;width:40px;height:40px;line-height:40px;text-align:center;border-radius:50%}</style><ha-icon icon="${icon}" style="color:${color}"></ha-icon>`;
+    }
+  }
+  customElements.define('state-badge', StateBadge);
+
+  await import('/dist/logbook-card.js?x=' + Date.now());
+
+  const now = Date.now();
+  const mk = (state, attrs, minAgo) => {
+    const t = new Date(now - minAgo*60000).toISOString();
+    return { entity_id:'sensor.opener_u2_rolling_authorization_log', state, attributes:{friendly_name:'Opener log', ...attrs}, last_changed:t, last_updated:t, context:{id:'x'} };
+  };
+  const keypad = [
+    mk('1',{action:'Unlock',trigger:'code',completionStatus:'success',authorizationName:'Alice'}, 60*30),
+    mk('2',{action:'Unlock',trigger:'code',completionStatus:'success',authorizationName:'Alice'}, 60*30-1),
+    mk('3',{action:'Unlock',trigger:'code',completionStatus:'invalidCode',authorizationName:''}, 60*26),
+    mk('4',{action:'ElectricStrikeActuation',trigger:'button',completionStatus:'success',authorizationName:''}, 60*20),
+    mk('5',{action:'Unlock',trigger:'fingerprint',completionStatus:'success',authorizationName:'Bob'}, 60*5),
+    mk('6',{action:'Unlock',trigger:'fingerprint',completionStatus:'success',authorizationName:'Bob'}, 60*5-1),
+    mk('7',{action:'Unlock',trigger:'code',completionStatus:'notAuthorized',authorizationName:'Mallory'}, 40),
+    mk('8',{action:'Unlock',trigger:'code',completionStatus:'notAuthorized',authorizationName:'Mallory'}, 39),
+  ];
+  const light = [
+    { entity_id:'light.kitchen', state:'off', attributes:{friendly_name:'Kitchen'}, last_changed:new Date(now-5*3600e3).toISOString(), last_updated:new Date(now-5*3600e3).toISOString() },
+    { entity_id:'light.kitchen', state:'on', attributes:{friendly_name:'Kitchen', brightness: 200}, last_changed:new Date(now-3*3600e3).toISOString(), last_updated:new Date(now-3*3600e3).toISOString() },
+    { entity_id:'light.kitchen', state:'off', attributes:{friendly_name:'Kitchen'}, last_changed:new Date(now-1*3600e3).toISOString(), last_updated:new Date(now-1*3600e3).toISOString() },
+  ];
+  const hass = {
+    language:'en', locale:{language:'en', number_format:'language', time_format:'language'},
+    localize:(k)=>k,
+    states: {
+      'sensor.opener_u2_rolling_authorization_log': keypad[keypad.length-1],
+      'light.kitchen': light[light.length-1],
+    },
+    formatEntityState:(e)=>e.state,
+    formatEntityAttributeValue:(e,a)=>String(e.attributes[a]),
+    formatEntityAttributeName:(e,a)=>a,
+    callApi:(m,uri)=>Promise.resolve([uri.includes('light.kitchen')?light:keypad]),
+    callWS:()=>Promise.resolve([]),
+    connection:{ subscribeEvents:()=>Promise.resolve(async()=>{}), subscribeMessage:()=>Promise.resolve(async()=>{}) },
+  };
+
+  const keypadConfig = {
+    type:'custom:multiple-logbook-card', title:'Keypad history', deduplicate:true,
+    entities:[{ entity:'sensor.opener_u2_rolling_authorization_log', hidden_state:['unavailable'],
+      state_map:[
+        {value:'*',attributes:[{name:'action',value:'ElectricStrikeActuation'}],label:'Opened manually through button',icon:'mdi:button-pointer'},
+        {value:'*',attributes:[{name:'completionStatus',value:'notAuthorized'}],label:'Not authorized keypad code',icon:'mdi:alert-circle',icon_color:'var(--error-color, #db4437)'},
+        {value:'*',attributes:[{name:'completionStatus',value:'invalidCode'}],label:'Invalid keypad code',icon:'mdi:alert-circle'},
+        {value:'*',attributes:[{name:'trigger',value:'code'},{name:'completionStatus',value:'success'}],label:'Opened with keypad code',icon:'mdi:lock-smart'},
+        {value:'*',attributes:[{name:'trigger',value:'fingerprint'},{name:'completionStatus',value:'success'}],label:'Opened with keypad fingerprint',icon:'mdi:fingerprint'},
+        {value:'*',label:'Opened Keypad',icon:'mdi:lock-smart'}],
+      attributes:[{value:'authorizationName',label:'Entry code name'}] }],
+    show:{state:true,duration:false,start_date:true,end_date:false,icon:true,separator:true,entity_name:false},
+  };
+
+  const make = (tag, config, dark) => {
+    const el = document.createElement(tag);
+    el.setConfig(config); el.hass = hass;
+    return el;
+  };
+  const col1 = document.createElement('div'); col1.className='col';
+  col1.append(make('multiple-logbook-card', keypadConfig));
+  col1.append(make('multiple-logbook-card', {...keypadConfig, title: undefined, deduplicate:false, group_by_day:true}));
+  col1.append(make('logbook-card', {type:'custom:logbook-card', entity:'light.kitchen', collapse: 2}));
+  col1.append(make('logbook-card', {type:'custom:logbook-card', entity:'light.kitchen', title:'', hours_to_show: 1, no_event: 'Nothing happened'}));
+  document.body.append(col1);
+  const toggle = document.createElement('button'); toggle.textContent='toggle dark'; toggle.style.position='fixed'; toggle.style.right='16px'; toggle.style.top='16px';
+  toggle.onclick=()=>document.body.classList.toggle('dark'); document.body.append(toggle);
+  window.__hass = hass;
+</script>
+</body>
+</html>
