@@ -62,7 +62,7 @@
       const icon = this._icon || 'mdi:eye';
       const isOn = this._state && !['off','closed','locked','unavailable'].includes(this._state.state);
       const color = this._color || (isOn ? 'var(--state-active-color)' : 'var(--state-icon-color)');
-      this.shadowRoot.innerHTML = `<style>:host{display:inline-block;width:40px;height:40px;line-height:40px;text-align:center;border-radius:50%}</style><ha-icon icon="${icon}" style="color:${color}"></ha-icon>`;
+      this.shadowRoot.innerHTML = `<style>:host{position:relative;display:inline-block;width:40px;height:40px;line-height:40px;text-align:center;border-radius:50%;color:var(--state-icon-color)}ha-icon{display:inline-flex;vertical-align:middle}</style><ha-icon icon="${icon}" style="color:${color}"></ha-icon>`;
     }
   }
   customElements.define('state-badge', StateBadge);

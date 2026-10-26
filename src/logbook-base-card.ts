@@ -483,10 +483,21 @@ export abstract class LogbookBaseCard extends LitElement {
         --mdc-icon-size: 22px;
       }
       .item-icon state-badge {
+        /* state-badge lays its icon out as inline text; flex centering overrides that */
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        box-sizing: border-box;
         width: var(--logbook-icon-size);
         height: var(--logbook-icon-size);
-        line-height: var(--logbook-icon-size);
+        line-height: 0;
+        margin: 0;
         color: var(--logbook-icon-color, var(--state-icon-color));
+      }
+      .item-icon ha-icon {
+        display: flex;
+        align-items: center;
+        justify-content: center;
       }
       .entity {
         display: block;
