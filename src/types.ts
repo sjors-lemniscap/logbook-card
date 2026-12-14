@@ -98,6 +98,22 @@ export interface StateMap {
   hide_attributes?: boolean | string[];
   /** true leaves entries matching this rule out of the logbook altogether */
   hidden?: boolean;
+  /** show entries matching this rule only where another entity of the card has no entry for the same event */
+  fallback_for?: FallbackConfig;
+}
+
+/**
+ * Two entities can record the same event, one of them with more to tell (a name instead
+ * of a code). The poorer entry is the fallback: it is shown only where the richer entity
+ * has nothing, e.g. for the time before that entity existed or while its source was down.
+ */
+export interface FallbackConfig {
+  /** the entity whose entries take precedence */
+  entity: string;
+  /** how far apart, in seconds, the two entries of one event may be (default 300) */
+  within?: number;
+  /** also require that this entry's attribute starts with the value of the other entry's attribute */
+  match?: { attribute: string; to: string };
 }
 
 export interface AttributeStateConfig {
@@ -119,6 +135,8 @@ export interface StateMapRegexp {
   hide_attributes?: boolean | string[];
   /** true leaves entries matching this rule out of the logbook altogether */
   hidden?: boolean;
+  /** show entries matching this rule only where another entity of the card has no entry for the same event */
+  fallback_for?: FallbackConfig;
 }
 
 export interface CustomLogMapConfig {
@@ -162,6 +180,8 @@ export interface History {
   attributes: Array<Attribute>;
   duration: number;
   icon: IconState;
+  /** set from the matching state_map rule; see FallbackConfig */
+  fallback?: FallbackConfig;
 }
 
 export interface CustomLogEvent {

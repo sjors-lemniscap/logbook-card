@@ -160,6 +160,7 @@ the `custom:multiple-logbook-card` card has been introduce in v2.0.0.
 | attributes             | [attribute state map object](#attribute-state-map-object) | []                 | Attributes to match to be converted     | v2.5.0 |
 | hide_attributes        | boolean or string[]                                       | false              | `true` hides every displayed attribute for entries matching this rule; a list hides only the attributes named (by `value` or `label`) | v2.6.2 |
 | hidden                 | boolean                                                   | false              | `true` leaves entries matching this rule out of the logbook. Unlike `hidden_state`, a rule can match several attributes at once | v2.6.4 |
+| fallback_for           | [fallback object](#fallback-object)                       |                    | Multiple entity card only: show entries matching this rule only where another entity of the card has no entry for the same event | v2.6.5 |
 
 Rules are evaluated in order and **the first matching rule wins**. A rule matches when its `value` matches the state **and** every entry in `attributes` matches the corresponding attribute. Put the most specific rules first and a catch-all (`value: '*'` without `attributes`) last. Because of this, one entity entry can hold all the rules for that entity; there is no need to duplicate the entity with different `hidden_state` / `state_map` combinations.
 
@@ -176,6 +177,28 @@ state_map:
 ```
 
 Consecutive history entries with the same state are merged into one entry (the duration is summed), unless the `state_map` gives them a different label: entries that render differently always stay separate.
+
+#### Fallback object
+
+Two entities can record the same event, one of them with more to tell: a lock's own log knows the keypad code that opened the door, another sensor knows the person behind it. With `fallback_for` on the rule of the poorer entry, each event shows once: from the other entity where it has an entry, from this one where it has not (the time before the other entity existed, or while its source was down).
+
+| Name                    |  Type   | Default | Description |
+| ----------------------- | :-----: | :-----: | ----------- |
+| entity **_(required)_** | string  |         | the entity whose entries take precedence; it must be one of the card's `entities` |
+| within                  | number  | 300     | how far apart, in seconds, the two entries of one event may be |
+| match                   | object  |         | `attribute` (of this entry) and `to` (attribute of the other entity's entry): the two only count as the same event when this entry's value starts with the other's |
+
+```yaml
+state_map:
+  - value: '*'
+    attributes:
+      - { name: trigger, value: code }
+      - { name: completionStatus, value: success }
+    label: Opened with keypad code
+    fallback_for:
+      entity: sensor.door_last_entry
+      match: { attribute: authorizationName, to: entry }
+```
 
 #### Attribute state map object
 

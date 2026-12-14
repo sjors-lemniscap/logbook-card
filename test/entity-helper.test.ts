@@ -1,9 +1,9 @@
 import { describe, expect, test } from 'vitest';
 import { Context } from 'home-assistant-js-websocket';
 import { HassEntity } from 'home-assistant-js-websocket/dist/types';
-import { toHistory, EntityHistoryConfig } from '../src/history';
+import { dropCoveredFallbacks, toHistory, EntityHistoryConfig } from '../src/history';
 import { toHiddenRegex, toStateMapRegex } from '../src/config-helpers';
-import { ExtendedHomeAssistant, StateMap } from '../src/types';
+import { ExtendedHomeAssistant, History, StateMap } from '../src/types';
 import { stateColorCss } from '../src/entity-helper';
 
 const hass = ({
@@ -313,5 +313,63 @@ describe('state_map hidden', () => {
   test('without hidden nothing changes', () => {
     const history = toHistory(entries, hass, buildConfig({ state_map: toStateMapRegex(keypadStateMap) }));
     expect(history).toHaveLength(3);
+  });
+});
+
+describe('state_map fallback_for', () => {
+  // the same clock as nukiEntry
+  const at = (minutesAgo: number): string => new Date(Date.UTC(2024, 0, 1, 12, 0, 0) - minutesAgo * 60000).toISOString();
+  const named = (id: string, entry: string, minutesAgo: number): HassEntity =>
+    ({
+      entity_id: 'sensor.door_last_entry',
+      state: id,
+      attributes: { entry },
+      last_changed: at(minutesAgo),
+      last_updated: at(minutesAgo),
+      context: { id: '', user_id: null, parent_id: null },
+    } as HassEntity);
+  const lock = [
+    nukiEntry('1', { trigger: 'code', completionStatus: 'success', authorizationName: 'booking_LR-1 (Keypad)' }, 600),
+    nukiEntry('2', { trigger: 'code', completionStatus: 'success', authorizationName: 'booking_LR-2 (Keypad)' }, 30),
+    nukiEntry('3', { trigger: 'code', completionStatus: 'invalidCode', authorizationName: '' }, 29),
+    nukiEntry('4', { trigger: 'code', completionStatus: 'success', authorizationName: 'booking_LR-3 (Keypad)' }, 10),
+  ];
+  const stateMap = keypadStateMap.map(s =>
+    s.attributes?.some(a => a.name === 'trigger' && a.value === 'code') &&
+    s.attributes?.some(a => a.name === 'completionStatus' && a.value === 'success')
+      ? {
+          ...s,
+          fallback_for: { entity: 'sensor.door_last_entry', match: { attribute: 'authorizationName', to: 'entry' } },
+        }
+      : s,
+  );
+  const lockHistory = (): History[] => toHistory(lock, hass, buildConfig({ state_map: toStateMapRegex(stateMap) }));
+  const namedHistory = (entries: HassEntity[]): History[] =>
+    toHistory(entries, hass, { ...buildConfig({ state_map: [] }), entity: 'sensor.door_last_entry' });
+  const shown = (items: History[]): string[] =>
+    items.map(h => h.stateObj.entity_id.split('.')[1] + ':' + (h.stateObj.attributes.entry ?? h.state));
+
+  test('an event shows once: by name where the other entity has it, from the lock where it has not', () => {
+    // the other entity knows the openings of LR-2 and LR-3, not the one of ten hours ago
+    const all = dropCoveredFallbacks([
+      ...lockHistory(),
+      ...namedHistory([named('a', 'booking_LR-2', 30), named('b', 'booking_LR-3', 10)]),
+    ]);
+    expect(shown(all).sort()).toEqual(
+      [
+        'door_last_entry:booking_LR-2',
+        'door_last_entry:booking_LR-3',
+        'opener_log:1', // the old opening: the fallback
+        'opener_log:3', // the wrong code: never a fallback
+      ].sort(),
+    );
+  });
+
+  test('an entry of the other entity about something else, or long ago, covers nothing', () => {
+    const all = dropCoveredFallbacks([
+      ...lockHistory(),
+      ...namedHistory([named('a', 'booking_LR-9', 30), named('b', 'booking_LR-3', 200)]),
+    ]);
+    expect(all.filter(h => h.stateObj.entity_id !== 'sensor.door_last_entry')).toHaveLength(4);
   });
 });

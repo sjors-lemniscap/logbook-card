@@ -15,7 +15,7 @@ import {
 } from './types';
 import { DEFAULT_SHOW, DEFAULT_SEPARATOR_STYLE, DEFAULT_DURATION } from './const';
 import { EntityCustomLogConfig, getCustomLogsPromise } from './custom-logs';
-import { EntityHistoryConfig, getHistory } from './history';
+import { EntityHistoryConfig, dropCoveredFallbacks, getHistory } from './history';
 import { toStateMapRegex, toHiddenRegex, toCustomLogMapRegex } from './config-helpers';
 import { LogbookBaseCard, hasTitle } from './logbook-base-card';
 import { checkBaseConfig } from './config-validator';
@@ -147,7 +147,7 @@ export class MultipleLogbookCard extends LogbookBaseCard {
         }
 
         Promise.all([...historyPromises, ...customLogsPromises]).then(history => {
-          let allHistory = history.flat().sort((a, b) => a.start.valueOf() - b.start.valueOf());
+          let allHistory = dropCoveredFallbacks(history.flat()).sort((a, b) => a.start.valueOf() - b.start.valueOf());
 
           if (this.config?.desc) {
             allHistory = allHistory.reverse();

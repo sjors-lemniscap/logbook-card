@@ -48,6 +48,7 @@ export const toHistory = (
           hass,
         ),
         icon: mapIcon(h, stateMap),
+        fallback: rule?.fallback_for,
       };
     })
     .map((x, i, arr) => {
@@ -95,4 +96,35 @@ export const getHistory = (
   return hass
     .callApi<Array<HassEntity[]>>('GET', uri)
     .then(hassEntityHistory => toHistory(hassEntityHistory[0] || [], hass, config));
+};
+
+/**
+ * Leave out the fallback entries (state_map `fallback_for`) that the entity they stand in
+ * for covers: an entry of that entity close enough in time and, where `match` is given,
+ * about the same thing. Works on the entries of all entities of a card together.
+ */
+export const dropCoveredFallbacks = <T extends { type: string }>(items: T[]): T[] => {
+  const isHistory = (i: { type: string }): i is History => i.type === 'history';
+  const histories: History[] = items.filter(isHistory);
+  return items.filter(item => {
+    if (!isHistory(item) || !item.fallback?.entity) {
+      return true;
+    }
+    const entry: History = item;
+    const fb = item.fallback;
+    const within = (fb.within ?? 300) * 1000;
+    return !histories.some(other => {
+      if (other === entry || other.stateObj.entity_id !== fb.entity) {
+        return false;
+      }
+      if (Math.abs(other.start.valueOf() - entry.start.valueOf()) > within) {
+        return false;
+      }
+      if (!fb.match) {
+        return true;
+      }
+      const theirs = String(other.stateObj.attributes[fb.match.to] ?? '');
+      return theirs !== '' && String(entry.stateObj.attributes[fb.match.attribute] ?? '').startsWith(theirs);
+    });
+  });
 };
