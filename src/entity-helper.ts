@@ -271,6 +271,11 @@ export const filterIfDurationIsLessThanMinimal = (config: EntityHistoryConfig, e
 };
 
 export const filterEntry = (config: EntityHistoryConfig, entry: History): boolean => {
+  // A state_map rule can hide what it matches. Unlike hidden_state it matches on several
+  // attributes at once, and the first matching rule decides, as for label and icon.
+  if (findMatchingState(config.state_map || [], entry.stateObj)?.hidden) {
+    return false;
+  }
   if (config.hidden_state_regexp.length === 0) {
     return true;
   }

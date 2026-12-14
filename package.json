@@ -1,6 +1,6 @@
 {
   "name": "logbook-card",
-  "version": "2.6.3",
+  "version": "2.6.4",
   "description": "Logbook card for Home Assistant UI Lovelace",
   "keywords": [
     "home-assistant",

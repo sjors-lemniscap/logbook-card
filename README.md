@@ -159,6 +159,7 @@ the `custom:multiple-logbook-card` card has been introduce in v2.0.0.
 | icon_color             | string                                                    |                    | icon color for this state.              | v1.6.0 |
 | attributes             | [attribute state map object](#attribute-state-map-object) | []                 | Attributes to match to be converted     | v2.5.0 |
 | hide_attributes        | boolean or string[]                                       | false              | `true` hides every displayed attribute for entries matching this rule; a list hides only the attributes named (by `value` or `label`) | v2.6.2 |
+| hidden                 | boolean                                                   | false              | `true` leaves entries matching this rule out of the logbook. Unlike `hidden_state`, a rule can match several attributes at once | v2.6.4 |
 
 Rules are evaluated in order and **the first matching rule wins**. A rule matches when its `value` matches the state **and** every entry in `attributes` matches the corresponding attribute. Put the most specific rules first and a catch-all (`value: '*'` without `attributes`) last. Because of this, one entity entry can hold all the rules for that entity; there is no need to duplicate the entity with different `hidden_state` / `state_map` combinations.
 

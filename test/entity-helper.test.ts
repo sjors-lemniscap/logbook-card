@@ -284,3 +284,34 @@ describe('state_map hide_attributes', () => {
     expect(history).toHaveLength(1);
   });
 });
+
+describe('state_map hidden', () => {
+  const entries = [
+    nukiEntry('1', { action: 'Unlock', trigger: 'code', completionStatus: 'invalidCode', authorizationName: '' }, 30),
+    nukiEntry('2', { action: 'Unlock', trigger: 'code', completionStatus: 'success', authorizationName: 'Alice' }, 20),
+    nukiEntry(
+      '3',
+      { action: 'Unlock', trigger: 'fingerprint', completionStatus: 'success', authorizationName: 'Bob' },
+      10,
+    ),
+  ];
+  const codeSuccess = (s: StateMap): boolean =>
+    !!s.attributes?.some(a => a.name === 'trigger' && a.value === 'code') &&
+    !!s.attributes?.some(a => a.name === 'completionStatus' && a.value === 'success');
+
+  test('entries matching a hidden rule are left out, the others stay', () => {
+    const stateMap = keypadStateMap.map(s => (codeSuccess(s) ? { ...s, hidden: true } : s));
+    expect(stateMap.some(s => s.hidden)).toBe(true);
+    const history = toHistory(entries, hass, buildConfig({ state_map: toStateMapRegex(stateMap) }));
+    // a failed attempt with a code and an opening by fingerprint are still there
+    expect(history.map(h => h.stateObj.attributes.completionStatus + '/' + h.stateObj.attributes.trigger)).toEqual([
+      'invalidCode/code',
+      'success/fingerprint',
+    ]);
+  });
+
+  test('without hidden nothing changes', () => {
+    const history = toHistory(entries, hass, buildConfig({ state_map: toStateMapRegex(keypadStateMap) }));
+    expect(history).toHaveLength(3);
+  });
+});

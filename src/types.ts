@@ -96,6 +96,8 @@ export interface StateMap {
   icon_color?: string;
   /** true hides every displayed attribute for matching entries; a list hides only those attributes */
   hide_attributes?: boolean | string[];
+  /** true leaves entries matching this rule out of the logbook altogether */
+  hidden?: boolean;
 }
 
 export interface AttributeStateConfig {
@@ -115,6 +117,8 @@ export interface StateMapRegexp {
   icon?: string;
   icon_color?: string;
   hide_attributes?: boolean | string[];
+  /** true leaves entries matching this rule out of the logbook altogether */
+  hidden?: boolean;
 }
 
 export interface CustomLogMapConfig {

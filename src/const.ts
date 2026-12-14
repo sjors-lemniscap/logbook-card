@@ -1,5 +1,5 @@
 import { ShowConfiguration, SeparatorStyleConfig, DurationConfig } from './types';
-export const CARD_VERSION = '2.6.3';
+export const CARD_VERSION = '2.6.4';
 
 export const DEFAULT_SHOW: ShowConfiguration = {
   state: true,
